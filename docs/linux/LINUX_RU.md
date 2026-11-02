@@ -127,6 +127,31 @@ Pillow не обязателен (с ним чуть чётче обложка �
 ./nhl24-linux.py desktop --remove-wine
 ```
 
+## Геймпад DualShock 4 по Bluetooth
+
+1. Ядро: нужны `CONFIG_UHID`, `CONFIG_BT_HIDP` и `CONFIG_HID_SONY` (или `CONFIG_HID_PLAYSTATION`).
+2. BlueZ: `sudo systemctl enable --now bluetooth`.
+3. Права для SDL (гироскоп, тачпад, подсветка): Gentoo — `games-util/game-device-udev-rules`,
+   в других дистрибутивах — пакет `steam-devices`.
+4. Сопряжение один раз: зажать **Share + PS** до быстрых двойных вспышек, затем
+
+   ```bash
+   bluetoothctl --timeout 40 scan bredr          # найти "Wireless Controller"
+   bluetoothctl pair MAC && bluetoothctl trust MAC && bluetoothctl connect MAC
+   ```
+
+Дальше подключать кнопкой **«Геймпад»** в лаунчере (или `bluetoothctl connect MAC`).
+Подключайте геймпад до нажатия ИГРАТЬ.
+
+**Неоригинальные DualShock 4** часто не отвечают на служебные запросы (`HIDP GET_REPORT request
+timed out` в `journalctl -u bluetooth`), не переподключаются по кнопке PS и не работают с драйвером
+`hid-sony`. Для них: не загружать `hid-sony` (геймпад возьмёт `hid-generic`), каждый раз включать
+через Share + PS и «Геймпад». Лаунчер запускает эмулятор с `SDL_JOYSTICK_HIDAPI_PS4=0`
+(галочка «Совместимый режим DualShock 4», включена по умолчанию), иначе SDL такой геймпад не
+открывает, а после запуска без неё геймпад «замирает» до выключения. При запуске
+`./nhl24-linux` вручную добавляйте эту переменную сами. Гироскоп у таких копий не работает
+(игре он не нужен).
+
 ## Wine (Windows-версия) — не работает
 
 `nhl24_new.exe` (v0.8.3) под wine-staging 11.20 + DXVK 3.1.1 с префиксом Windows 7 и

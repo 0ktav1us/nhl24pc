@@ -56,7 +56,7 @@ DEFAULT_SETTINGS = {
     'resolution': '1440', 'fullscreen': True, 'hdr': 'off', 'vsync': False, 'fps': 120,
     'menu_full_fps': True, 'ps4pro': False, 'aniso16': True, 'sharpness': 'light', 'fsr': True,
     'diag': False, 'lang': 'ru', 'ru_text': False, 'gpu10_fix': True, 'gpu10_other': False,
-    'stable': False, 'tdr_asked': True, 'overlay_warned': '', 'redzone': False,
+    'stable': False, 'pad_compat': True, 'tdr_asked': True, 'overlay_warned': '', 'redzone': False,
 }
 
 
@@ -687,6 +687,7 @@ def cmd_settings(_):
         ('Русский текст в игре' + ('' if has_update else ' (нужно обновление 1.60)'),
          lambda: yn(s['ru_text']), lambda: s.update(ru_text=not s['ru_text'])),
         ('Стабильный режим (если вылетает)', lambda: yn(s['stable']), lambda: s.update(stable=not s['stable'])),
+        ('Совместимый режим DualShock 4', lambda: yn(s['pad_compat']), lambda: s.update(pad_compat=not s['pad_compat'])),
         ('Диагностика', lambda: yn(s['diag']), lambda: s.update(diag=not s['diag'])),
     ]
     while True:
@@ -744,6 +745,48 @@ def test_pascal():
     return any(k in n for n in gpu_names() if 'NVIDIA' in n or 'GeForce' in n for k in keys)
 
 
+SONY_PADS = {'05C4': 'PS4', '09CC': 'PS4', '0BA0': 'PS4', '0CE6': 'PS5', '0DF2': 'PS5'}
+
+
+def generic_sony_pads():
+    """Sony gamepads bound to hid-generic instead of hid-sony / hid-playstation: usually third-party
+    DualShock 4 copies that do not answer feature-report requests. SDL's native PS4/PS5 driver
+    cannot open them, the plain joystick path can."""
+    found = set()
+    base = '/sys/bus/hid/devices'
+    try:
+        for d in os.listdir(base):
+            m = re.match(r'[0-9A-F]{4}:054C:([0-9A-F]{4})\.', d, re.I)
+            if not m or m.group(1).upper() not in SONY_PADS:
+                continue
+            drv = os.path.join(base, d, 'driver')
+            if os.path.islink(drv) and os.path.basename(os.readlink(drv)) == 'hid-generic':
+                found.add(SONY_PADS[m.group(1).upper()])
+    except OSError:
+        pass
+    return found
+
+
+def bt_controllers():
+    """Paired Bluetooth gamepads as [(mac, name, connected)]."""
+    if not shutil.which('bluetoothctl'):
+        return []
+    out = []
+    try:
+        lst = subprocess.run(['bluetoothctl', 'devices', 'Paired'], capture_output=True, text=True, timeout=5).stdout
+        if not lst.strip():
+            lst = subprocess.run(['bluetoothctl', 'devices'], capture_output=True, text=True, timeout=5).stdout
+        for mac, name in re.findall(r'Device ([0-9A-F:]{17}) (.+)', lst, re.I):
+            info = subprocess.run(['bluetoothctl', 'info', mac], capture_output=True, text=True, timeout=5).stdout
+            if 'Paired: yes' not in info:
+                continue
+            if re.search(r'Icon: input-gaming|Wireless Controller|DualSense|DualShock|Gamepad|Controller', info + name):
+                out.append((mac, name.strip(), 'Connected: yes' in info))
+    except Exception:
+        pass
+    return out
+
+
 def prepare_launch(s, pascal=None):
     """Patch eboot + write config.json from settings s; returns the environment for the emulator."""
     eb = eboot_path()
@@ -799,6 +842,13 @@ def prepare_launch(s, pascal=None):
             env.pop(key, None)
     if pascal is None:
         pascal = test_pascal()
+    # DualShock 4 compatibility (default on): SDL opens the pad through the system joystick driver
+    # instead of its own PS4 protocol. Needed for third-party DS4 copies; with an original pad only
+    # gyro / light bar control are lost. A DualSense copy on hid-generic is detected the same way.
+    if s.get('pad_compat', True):
+        env['SDL_JOYSTICK_HIDAPI_PS4'] = '0'
+    for kind in generic_sony_pads():
+        env.setdefault('SDL_JOYSTICK_HIDAPI_' + kind, '0')
     env.pop('NHLPORT_SKIP_CS', None)
     if pascal and not s.get('gpu10_fix', True):
         env['NHLPORT_GTX10_FIX'] = 'off'

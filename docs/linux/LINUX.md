@@ -130,6 +130,31 @@ longer work): `./nhl24-linux.py desktop --remove-wine` removes them.
 Multi-GPU note: the emulator picked the discrete card correctly
 (`GPU_Model: AMD Radeon RX 9060 XT`, `GPU_Integrated: No`).
 
+## DualShock 4 over Bluetooth
+
+1. Kernel: `CONFIG_UHID`, `CONFIG_BT_HIDP` and `CONFIG_HID_SONY` (or `CONFIG_HID_PLAYSTATION`).
+2. BlueZ: `sudo systemctl enable --now bluetooth`.
+3. Access for SDL (gyro, touchpad, light bar): Gentoo `games-util/game-device-udev-rules`,
+   other distros `steam-devices`.
+4. Pair once: hold **Share + PS** until the light bar double-flashes fast, then
+
+   ```bash
+   bluetoothctl --timeout 40 scan bredr          # find "Wireless Controller"
+   bluetoothctl pair MAC && bluetoothctl trust MAC && bluetoothctl connect MAC
+   ```
+
+After that, connect with the launcher's **Gamepad** button (or `bluetoothctl connect MAC`)
+before pressing PLAY.
+
+**Third-party DualShock 4 copies** often ignore feature-report requests (`HIDP GET_REPORT request
+timed out` in `journalctl -u bluetooth`), do not reconnect with the PS button and do not work
+with `hid-sony`. For them: do not load `hid-sony` (`hid-generic` takes the pad), turn it on with
+Share + PS and the Gamepad button each time. The launcher starts the emulator with
+`SDL_JOYSTICK_HIDAPI_PS4=0` ("DualShock 4 compatible mode", on by default), otherwise SDL cannot open
+such a pad, and after one run without it the pad goes silent until it is switched off. When starting
+`./nhl24-linux` by hand, set the variable yourself. Gyro does not work
+on these copies (the game does not need it).
+
 ## Wine (Windows build) — does not work
 
 `nhl24_new.exe` (v0.8.3, `bef79997-dirty`) under wine-staging 11.20 + DXVK 3.1.1,
