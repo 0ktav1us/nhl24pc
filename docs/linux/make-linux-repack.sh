@@ -21,7 +21,10 @@ NAME="NHL24PC-Linux"
 OUT="$PWD/${NAME}_${VER}.tar.gz"
 
 [ -x "$BIN" ] || { echo "no $BIN - build the emulator first"; exit 1; }
-for f in nhl24-linux.py nhl24-launcher.py LINUX.md LINUX_RU.md nhl24pc-v3.2-repack.patch; do
+# emulator patch: the newest nhl24pc-*-repack.patch next to this script (or PATCH=...)
+PATCH=${PATCH:-$(ls -t "$HERE"/nhl24pc-*-repack.patch 2>/dev/null | head -1)}
+[ -f "$PATCH" ] || { echo "no nhl24pc-*-repack.patch next to $0"; exit 1; }
+for f in nhl24-linux.py nhl24-launcher.py LINUX.md LINUX_RU.md; do
     [ -f "$HERE/$f" ] || { echo "missing $HERE/$f"; exit 1; }
 done
 
@@ -51,16 +54,16 @@ done
 
 # sources (GPL-2.0): the emulator binary is built from HajDEO/nhl24pc + this patch
 BASE=$(git -C "$SRC" rev-parse HEAD 2>/dev/null || echo unknown)
-install -m644 "$HERE/nhl24pc-v3.2-repack.patch" "$D/source/"
+install -m644 "$PATCH" "$D/source/"
 [ -f "$SRC/LICENSE" ] && install -m644 "$SRC/LICENSE" "$D/source/LICENSE"
 cat > "$D/source/SOURCE.txt" <<EOF
 nhl24-linux is built from:
   https://github.com/HajDEO/nhl24pc  commit $BASE
-  + nhl24pc-v3.2-repack.patch (emulator changes of the NHL24PC V3.2 repack)
+  + $(basename "$PATCH") (emulator changes of the NHL24PC V3.2 repack)
 
   git clone --recursive https://github.com/HajDEO/nhl24pc.git
   cd nhl24pc && git checkout $BASE && git submodule update --init --recursive
-  git apply /path/to/nhl24pc-v3.2-repack.patch
+  git apply /path/to/$(basename "$PATCH")
   cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
   cmake --build build
 

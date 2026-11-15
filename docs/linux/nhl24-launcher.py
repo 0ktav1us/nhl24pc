@@ -54,7 +54,8 @@ T = {
     menu='High FPS in menus and cutscenes',
     menuTip='Menus and cutscenes run at the full rate; where the PC can not keep up the game drops to its own 60.',
     vsync='V-Sync (no tearing)', quality='GRAPHICS', pro='PS4 Pro mode',
-    proTip='On Linux the PS4 Pro mode crashes the game on the first frames (texture_cache.cpp:585), so it is always off.',
+    proTip='Not available on Linux yet: v0.8.x crashes on the first frames (texture_cache),\n'
+           'v0.9.1 shows a black screen and hangs. Always off.',
     aniso='16x anisotropic filtering', anisoTip='Sharper textures at an angle (ice, boards). Almost free.',
     fsr='FSR upscaling', fsrTip='Sharper picture when the game renders below the screen resolution.',
     sharp='Texture sharpness', sharps=['Default  ·  weak GPU', 'A bit sharper  ·  recommended', 'Sharp  ·  costs 5-8 FPS'],
@@ -73,6 +74,7 @@ T = {
     padcTip='The gamepad is opened through the system joystick driver instead of SDL\'s own PS4 protocol.\n'
             'Needed for non-original DualShock 4 (otherwise it does not react in the game).\n'
             'With an original pad you only lose gyro and light bar control.',
+    unsupported='\n\nNot supported by this emulator build (needs the NHL24PC repack emulator changes).',
     diag='Diagnostics (detailed log)', diagTip='Only when something is wrong: writes a detailed log for the crash report. Costs some FPS.',
     play='PLAY', guide='Guide', logs='Crash report', weak='Weak PC preset',
     kbd='Keyboard', kbdTitle='Keyboard controls',
@@ -85,7 +87,7 @@ T = {
               'Options', 'Touchpad', 'D-pad up', 'D-pad down', 'D-pad left', 'D-pad right', 'Left stick up', 'Left stick down',
               'Left stick left', 'Left stick right', 'Right stick up', 'Right stick down', 'Right stick left', 'Right stick right'],
     weakDone='Weak PC preset is set:\n1080p (720p on 4 GB cards), FPS cap 60, 16x filtering off, default sharpness, '
-             'menus at the console rate, stable mode on.\n\nPress PLAY.',
+             'PS4 Pro off, menus at the console rate, stable mode on.\n\nPress PLAY.',
     reportDone='Crash report saved:\n{0}\n\nSend it to levspotyfy@gmail.com and write in a few words what you were doing when the game crashed.',
     reportFail='Could not create the crash report: ',
     crashAsk='\n\nCreate a crash report (zip on the Desktop) to send to the author?',
@@ -126,7 +128,8 @@ T = {
     menu='Высокий FPS в меню и заставках',
     menuTip='Меню и заставки идут на полной частоте; если ПК не тянет, игра сама переходит на свои 60.',
     vsync='V-Sync (без разрывов кадра)', quality='ГРАФИКА', pro='Режим PS4 Pro',
-    proTip='На Linux режим PS4 Pro роняет игру на первых кадрах (texture_cache.cpp:585), поэтому он всегда выключен.',
+    proTip='На Linux пока не работает: v0.8.x падает на первых кадрах (texture_cache),\n'
+           'v0.9.1 показывает чёрный экран и зависает. Всегда выключен.',
     aniso='Анизотропка 16x', anisoTip='Чётче текстуры под углом (лёд, борта). Почти не ест FPS.',
     fsr='Апскейл FSR', fsrTip='Чётче картинка, когда игра рендерит ниже разрешения экрана.',
     sharp='Резкость текстур', sharps=['Как в игре  ·  слабая видеокарта', 'Чуть резче  ·  рекомендуется', 'Резкая  ·  минус 5-8 FPS'],
@@ -145,6 +148,7 @@ T = {
     padcTip='Геймпад открывается через системный драйвер джойстика, а не через собственный протокол PS4 в SDL.\n'
             'Нужно для неоригинальных DualShock 4 (иначе в игре геймпад не реагирует).\n'
             'С оригинальным геймпадом теряются только гироскоп и управление подсветкой.',
+    unsupported='\n\nЭта сборка эмулятора не поддерживает (нужны правки эмулятора из репака NHL24PC).',
     diag='Диагностика (подробный лог)', diagTip='Только если что-то не так: пишет подробный лог для отчёта о вылете. Немного ест FPS.',
     play='ИГРАТЬ', guide='Гайд', logs='Отчёт о вылете', weak='Пресет «Слабый ПК»',
     kbd='Клавиатура', kbdTitle='Управление с клавиатуры',
@@ -158,7 +162,7 @@ T = {
               'Крестовина вправо', 'Левый стик вверх', 'Левый стик вниз', 'Левый стик влево', 'Левый стик вправо',
               'Правый стик вверх', 'Правый стик вниз', 'Правый стик влево', 'Правый стик вправо'],
     weakDone='Пресет «Слабый ПК» выставлен:\n1080p (720p на картах 4 ГБ), лимит 60 FPS, анизотропка выкл, резкость как в игре, '
-             'меню как на консоли, стабильный режим вкл.\n\nЖми ИГРАТЬ.',
+             'PS4 Pro выкл, меню как на консоли, стабильный режим вкл.\n\nЖми ИГРАТЬ.',
     reportDone='Отчёт о вылете сохранён:\n{0}\n\nОтправь его на levspotyfy@gmail.com и в двух словах напиши, что делал, когда игра вылетела.',
     reportFail='Не удалось создать отчёт: ',
     crashAsk='\n\nСоздать отчёт о вылете (zip на рабочем столе), чтобы отправить автору?',
@@ -741,7 +745,7 @@ class App:
         if not art:
             return None
         st = os.stat(art)
-        cache = os.path.join(core.USER, 'cache', 'launcher_hero_%dx%d_%d.ppm' % (hw, hh, int(st.st_mtime)))
+        cache = os.path.join(core.USER, 'launcher_cache', 'launcher_hero_%dx%d_%d.ppm' % (hw, hh, int(st.st_mtime)))
         if os.path.isfile(cache):
             try:
                 return tk.PhotoImage(file=cache)
@@ -912,13 +916,18 @@ class App:
         self.chk_vsync.checked = bool(s['vsync'])
         self.chk_menu.checked = bool(s['menu_full_fps'])
         self.chk_pro.checked = False
-        self.chk_pro.enabled = False          # PS4 Pro (neo) mode crashes the Linux build
+        self.chk_pro.enabled = False          # PS4 Pro (neo) mode does not work on Linux yet
         self.chk_aniso.checked = bool(s['aniso16'])
         self.chk_fsr.checked = bool(s['fsr'])
         self.chk_diag.checked = bool(s['diag'])
         self.chk_stable.checked = bool(s['stable'])
         self.chk_padc.checked = s.get('pad_compat', True) is not False
         self.chk_gpu.checked = (s.get('gpu10_fix', True) is not False) if self.pascal else bool(s.get('gpu10_other'))
+        self.features = core.emulator_features()
+        for key, w in (('aniso16', self.chk_aniso), ('sharpness', self.cb_sharp), ('menu_full_fps', self.chk_menu),
+                       ('gpu10', self.chk_gpu), ('stable', self.chk_stable), ('diag', self.chk_diag)):
+            if not self.features.get(key, True):
+                w.enabled = False
         self.apply_language()
 
         self.root.bind('<Return>', lambda e: self.on_play())
@@ -955,6 +964,11 @@ class App:
                      (self.chk_aniso, 'anisoTip'), (self.chk_fsr, 'fsrTip'), (self.chk_diag, 'diagTip'),
                      (self.chk_stable, 'stableTip'), (self.chk_gpu, 'gpu10Tip'), (self.chk_padc, 'padcTip')):
             w.tip = L(k)
+        for key, w, tipkey in (('aniso16', self.chk_aniso, 'anisoTip'), ('menu_full_fps', self.chk_menu, 'menuTip'),
+                               ('gpu10', self.chk_gpu, 'gpu10Tip'), ('stable', self.chk_stable, 'stableTip'),
+                               ('diag', self.chk_diag, 'diagTip'), ('sharpness', self.cb_sharp, None)):
+            if not self.features.get(key, True):
+                w.tip = (L(tipkey) if tipkey else L('sharp')) + L('unsupported')
         self.btn_kbd.text = '\u2328  ' + L('kbd')
         self.btn_pad.text = '\U0001F3AE  ' + L('pad')
         self.lbl_time.text = self.play_time()
@@ -1040,6 +1054,7 @@ class App:
         v = core.vram_gb()
         self.cb_res.select(0 if 0 < v <= 4 else 1)
         self.cb_fps.select(0)
+        self.chk_pro.set(False)
         self.chk_menu.set(False)
         self.chk_aniso.set(False)
         self.cb_sharp.select(0)
@@ -1096,13 +1111,12 @@ class App:
         if not pads:
             self.msg(L('padNone'))
             return
-        on = [p for p in pads if p[2]]
-        if on:
-            self.msg(L('padAlready').format(on[0][1]))
+        todo = [p for p in pads if not p[2]]
+        if not todo:
+            self.msg(L('padAlready').format(', '.join(p[1] for p in pads)))
             return
         if self.msg(L('padHow'), buttons=('ok', 'cancel')) != 'ok':
             return
-        mac, name, _ = pads[0]
         self.btn_pad.text, self.btn_pad.enabled = L('padWait').format('').strip(' .') + '...', False
         self.btn_pad.redraw()
         self.root.config(cursor='watch')
@@ -1110,13 +1124,15 @@ class App:
         res = {}
 
         def work():
-            for _ in range(3):
-                r = subprocess.run(['bluetoothctl', 'connect', mac], capture_output=True, text=True, timeout=25)
-                if 'Connection successful' in r.stdout:
-                    res['ok'] = True
-                    return
-                time.sleep(2)
-            res['ok'] = False
+            for mac, name, _ in todo:          # every paired gamepad that is not connected yet
+                ok = False
+                for _ in range(3):
+                    r = subprocess.run(['bluetoothctl', 'connect', mac], capture_output=True, text=True, timeout=25)
+                    if 'Connection successful' in r.stdout:
+                        ok = True
+                        break
+                    time.sleep(2)
+                res[name + ' (' + mac[-5:] + ')'] = ok
         th = threading.Thread(target=work, daemon=True)
         th.start()
 
@@ -1127,7 +1143,10 @@ class App:
             self.root.config(cursor='')
             self.btn_pad.text, self.btn_pad.enabled = '\U0001F3AE  ' + L('pad'), True
             self.btn_pad.redraw()
-            self.msg((L('padOk') if res.get('ok') else L('padFail')).format(name))
+            lines = [(L('padOk') if ok else L('padFail').split('\n')[0]).format(n) for n, ok in res.items()]
+            if not all(res.values()):
+                lines.append(L('padFail').split('\n\n', 1)[1])
+            self.msg('\n'.join(lines))
         poll()
 
     def on_keyboard(self):
@@ -1287,7 +1306,7 @@ class App:
         s['vsync'] = self.chk_vsync.checked
         s['fps'] = FPS_VALS[max(0, self.cb_fps.index)]
         s['menu_full_fps'] = self.chk_menu.checked
-        s['ps4pro'] = False
+        s['ps4pro'] = self.chk_pro.checked
         s['aniso16'] = self.chk_aniso.checked
         s['fsr'] = self.chk_fsr.checked
         s['sharpness'] = SHARP_KEYS[max(0, self.cb_sharp.index)]

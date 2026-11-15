@@ -14,7 +14,7 @@ Wine, PowerShell or .NET. The Windows build under Wine does **not** work (see "W
 | Compiler | clang 23.1, CMake 4.3, Ninja 1.13 |
 | Python | 3.14 with Tk 8.6 |
 | Game | CUSA37934, base 1.00 + update 1.60 |
-| Source | `main` as of 2026-11-01 |
+| Emulator | v0.9.1 (`main`); also v0.8.3 + repack patch |
 
 ## 1. Build the emulator
 
@@ -34,20 +34,23 @@ cmake --build build -j$(nproc)
 
 Builds without changes; the result is `build/nhl24`.
 
-**Recommended: apply the repack's emulator changes.** The NHL24PC V3.2 repack ships its
-emulator changes as sources (`source_changes/`, 41 files on top of commit `bef79997`).
-`nhl24pc-v3.2-repack.patch` in this folder is the same changes as one patch. Without it the
-launcher's `NHLPORT_*` switches (anisotropy, LOD bias, menu frame rate, image pool, GTX 10xx fix,
-GPU checkpoints) do nothing, and the texture-cache overlap that crashes PS4 Pro mode is not handled.
+**Emulator version.** Tested with **v0.9.1** (`main`, recommended) and with v0.8.3 (`bef79997`) plus
+the NHL24PC V3.2 repack's emulator changes (`nhl24pc-v3.2-repack.patch`, 41 files).
+
+v0.9.x already has the game fixes (1.60, Be a Pro, end-of-match crash, black areas), but not the
+repack's tuning switches: anisotropy, texture sharpness (LOD bias), high FPS in menus and the
+GTX 10xx fix only work with the repack patch, which applies to `bef79997` only (on v0.9.1 it
+conflicts in 6 files). The launcher checks the emulator binary and greys out the switches it
+does not support; stable mode and diagnostics work on both.
+
+To build v0.8.3 with the repack patch instead:
 
 ```bash
 git checkout bef7999707db27884cabe5780f301c4a5d2abdc8
+git submodule update --init --recursive
 git apply /path/to/nhl24pc-v3.2-repack.patch
 cmake --build build -j$(nproc)
 ```
-
-Not built on Linux yet: the patch keeps Windows-only parts under `#ifdef _WIN32`, but compile
-errors are possible.
 
 ## 2. Install the game
 
@@ -88,7 +91,7 @@ Fresh install from PKG with this script: implemented, not yet tested from scratc
 (resolution, display mode, FPS cap, FSR, anisotropy, sharpness, Russian text, stable mode,
 GTX 10xx fix, diagnostics, keyboard bindings, weak-PC preset, crash report). PLAY applies the
 settings to `eboot.bin` / `config.json`, sets the `NHLPORT_*` variables and starts
-`nhl24-linux`. "PS4 Pro mode" is shown but locked off.
+`nhl24-linux`.
 
 Needs Tk for Python. Gentoo: `echo "dev-lang/python tk" >> /etc/portage/package.use/python`,
 then `emerge -av1 --changed-use dev-lang/python`. Debian/Ubuntu: `python3-tk`. Arch: `tk`.
@@ -96,18 +99,13 @@ Pillow is optional (slightly sharper header art).
 
 Russian text: enable it in the launcher, then pick **English** at the game's language screen.
 
-## 4. PS4 Pro mode must be off
+## 4. PS4 Pro mode: keep it off
 
-With `neo_mode: true` the game crashes on the first frames:
-
-```
-[Debug] <Critical> (shadPS4:GpuComm) texture_cache.cpp:585 ResolveOverlap: Unreachable code!
-Encountered unresolvable image overlap with equal memory address.
-```
-
-The overlap dump right before it shows two identical 2560-pitch images (tile mode 0xa,
-32 bpp) that differ only in `Alt tile` (`Same alt tile: false`). With Neo mode off the
-game runs. Both scripts force `neo_mode: false` before every start.
+On emulator builds before v0.9.0 `neo_mode: true` crashes on the first frames
+(`texture_cache.cpp:585 ResolveOverlap: Unreachable code!`). v0.9.0 recovers from that overlap
+(the log shows `ResolveOverlap: Unresolvable image overlap with equal memory address` as an error),
+but on Linux with v0.9.1 the window then stays black and the game hangs. The scripts keep
+`neo_mode: false`; the launcher's "PS4 Pro mode" toggle stays locked.
 
 ## 5. Run
 
@@ -154,6 +152,14 @@ Share + PS and the Gamepad button each time. The launcher starts the emulator wi
 such a pad, and after one run without it the pad goes silent until it is switched off. When starting
 `./nhl24-linux` by hand, set the variable yourself. Gyro does not work
 on these copies (the game does not need it).
+
+## Shader cache and emulator updates
+
+The pipeline cache in `user/cache` belongs to one emulator build: a cache written by another build
+(e.g. v0.8.3 with the repack patch -> v0.9.1) crashes RADV at start-up (`PipelineCache::WarmUp` ->
+`vkCreateGraphicsPipelines`, `Unhandled access violation`). The scripts keep one cache per build:
+when `nhl24-linux` changes, the old cache is parked in `user/cache.<build id>` and brought back when
+that build returns. To tag an existing cache folder: `./nhl24-linux.py cache-adopt user/cache.old nhl24-linux.old`.
 
 ## Wine (Windows build) — does not work
 

@@ -338,7 +338,9 @@ def load_settings():
     j = read_json(SETTINGS)
     if isinstance(j, dict):
         s.update({k: v for k, v in j.items() if k in s})
-    s['ps4pro'] = False   # PS4 Pro (neo) mode crashes the Linux build (texture_cache.cpp:585)
+    # PS4 Pro (neo) on Linux: v0.8.x crashes (texture_cache.cpp:585), v0.9.1 shows a black screen
+    # and hangs. Off until it works.
+    s['ps4pro'] = False
     return s
 
 
@@ -619,7 +621,7 @@ def cmd_install(args):
     cores = physical_cores()
     fps = 60 if not cores else 120 if cores >= 8 else 90 if cores >= 6 else 60
     v = vram_gb()
-    say('Видеопамять: %s ГБ, ядер: %s -> лимит FPS %d. PS4 Pro на Linux выключен.' % (v or '?', cores or '?', fps))
+    say('Видеопамять: %s ГБ, ядер: %s -> лимит FPS %d.' % (v or '?', cores or '?', fps))
     set_config({'readbacks_mode': 1, 'present_mode': 'Immediate', 'vblank_frequency': fps,
                 'neo_mode': False, 'extra_dmem_in_mbytes': 3500, 'full_screen': True,
                 'hdr_allowed': False, 'show_splash': True})
@@ -661,7 +663,7 @@ def cmd_status(_):
             say('%s: %s' % (name, fn()))
         except Exception as e:
             say('%s: ? (%s)' % (name, e), 'warn')
-    say('Эмулятор: %s' % ('есть' if os.access(EMU, os.X_OK) else 'НЕТ (nhl24-linux)'))
+    say('Эмулятор: %s' % (('сборка ' + emulator_build_id()) if os.access(EMU, os.X_OK) else 'НЕТ (nhl24-linux)'))
 
 
 # ---------------- settings menu ----------------
@@ -695,7 +697,6 @@ def cmd_settings(_):
         for i, (name, val, _) in enumerate(items, 1):
             print('  %2d. %-40s %s' % (i, name, val()))
         print('   P. Играть      S. Сохранить и выйти      Q. Выйти без сохранения')
-        print('  (режим PS4 Pro на Linux всегда выключен)')
         try:
             a = input('Выбор: ').strip().lower()
         except EOFError:
@@ -787,8 +788,91 @@ def bt_controllers():
     return out
 
 
+def emulator_build_id(path=None):
+    """Short content hash of the emulator binary (the shader / pipeline cache belongs to one build)."""
+    import hashlib
+    h = hashlib.sha1()
+    with open(path or EMU, 'rb') as f:
+        for chunk in iter(lambda: f.read(1 << 20), b''):
+            h.update(chunk)
+    return h.hexdigest()[:12]
+
+
+# launcher switch -> environment variable the emulator build must know for it to have any effect
+SWITCH_VARS = {'aniso16': 'NHLPORT_FORCE_ANISO', 'sharpness': 'NHLPORT_LOD_BIAS',
+               'menu_full_fps': 'NHLPORT_IGNORE_FLIP_RATE', 'gpu10': 'NHLPORT_GTX10_FIX',
+               'stable': 'NHLPORT_READBACK_DRAIN', 'diag': 'NHLPORT_DIAG'}
+
+
+def emulator_features():
+    """Which launcher switches this emulator build supports (looks for the variable names in the binary).
+    The NHL24PC repack's emulator changes add most of them; upstream v0.9.x has only stable / diag."""
+    import mmap
+    try:
+        with open(EMU, 'rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:
+            return {k: m.find(v.encode()) >= 0 for k, v in SWITCH_VARS.items()}
+    except (OSError, ValueError):
+        return {k: True for k in SWITCH_VARS}
+
+
+def switch_cache_for_emulator(neo=False):
+    """A pipeline cache written by another emulator build can crash the GPU driver at start-up
+    (PipelineCache::WarmUp -> vkCreateGraphicsPipelines). Keep one cache per build:
+    user/cache is the active one, user/cache.<build id> are parked ones."""
+    cache = os.path.join(USER, 'cache')
+    mark = os.path.join(cache, '.emulator_build')
+    try:
+        cur = emulator_build_id() + ('-pro' if neo else '')   # PS4 Pro builds other pipelines
+    except OSError:
+        return
+    old = None
+    if os.path.isdir(cache):
+        try:
+            old = open(mark).read().strip()
+        except OSError:
+            old = 'unknown' if any(n != '.emulator_build' for n in os.listdir(cache)) else None
+    if old == cur:
+        return
+    if old:
+        dst = os.path.join(USER, 'cache.' + old)
+        if os.path.exists(dst):
+            shutil.rmtree(dst)
+        os.rename(cache, dst)
+        say('Кэш шейдеров другой сборки эмулятора отложен в user/cache.%s' % old, 'warn')
+    parked = os.path.join(USER, 'cache.' + cur)
+    if os.path.isdir(parked):
+        os.rename(parked, cache)
+        say('Возвращён кэш шейдеров этой сборки эмулятора.', 'ok')
+    os.makedirs(cache, exist_ok=True)
+    with open(mark, 'w') as f:
+        f.write(cur)
+
+
+def cmd_cache_adopt(args):
+    """cache-adopt DIR EMULATOR: mark a shader cache folder as written by that emulator binary."""
+    if len(args) < 2:
+        fail('использование: cache-adopt ПАПКА_КЭША ФАЙЛ_ЭМУЛЯТОРА  (например user/cache.v080 nhl24-linux.v080.bak)')
+    src, emu = os.path.abspath(args[0]), os.path.abspath(args[1])
+    if not os.path.isdir(src):
+        fail('нет папки ' + args[0])
+    bid = emulator_build_id(emu)
+    active = os.path.isfile(EMU) and emulator_build_id() == bid
+    dst = os.path.join(USER, 'cache') if active else os.path.join(USER, 'cache.' + bid)
+    if os.path.abspath(dst) != src:
+        if os.path.exists(dst):
+            fail('уже есть %s - разберитесь вручную' % os.path.relpath(dst, ROOT))
+        os.rename(src, dst)
+    with open(os.path.join(dst, '.emulator_build'), 'w') as f:
+        f.write(bid)
+    say('%s -> %s (сборка %s%s)' % (args[0], os.path.relpath(dst, ROOT), bid, ', активная' if active else ''), 'ok')
+
+
 def prepare_launch(s, pascal=None):
     """Patch eboot + write config.json from settings s; returns the environment for the emulator."""
+    try:
+        switch_cache_for_emulator(bool(s.get('ps4pro')))
+    except Exception as e:
+        say('Кэш шейдеров не переключён: %s' % e, 'warn')
     eb = eboot_path()
     has_update = os.path.isfile(os.path.join(UPDATE, 'eboot.bin'))
     res = str(s['resolution']) if str(s['resolution']) in RES_MODES else '1080'
@@ -820,7 +904,7 @@ def prepare_launch(s, pascal=None):
         wh = int(sh * 0.85)
         ww = int(wh * rw / rh)
     set_config({
-        'hdr_allowed': s.get('hdr') == 'on', 'vblank_frequency': int(s['fps']), 'neo_mode': False,
+        'hdr_allowed': s.get('hdr') == 'on', 'vblank_frequency': int(s['fps']), 'neo_mode': bool(s.get('ps4pro')),
         'full_screen': bool(s['fullscreen']), 'window_width': ww, 'window_height': wh,
         'extra_dmem_in_mbytes': 0 if res in ('720', '1080', '1200') else 3500,
         'readbacks_mode': 1, 'present_mode': 'Fifo' if s['vsync'] else 'Immediate',
@@ -1104,13 +1188,14 @@ def cmd_mod(args):
             say('Сохранённые ростеры убраны.', 'ok')
 
 
-COMMANDS = {'desktop': cmd_desktop, 'install': cmd_install, 'update': cmd_update, 'remove-update': cmd_remove_update,
+COMMANDS = {'cache-switch': lambda _: switch_cache_for_emulator(bool(load_settings().get('ps4pro'))), 'cache-adopt': cmd_cache_adopt, 'desktop': cmd_desktop, 'install': cmd_install, 'update': cmd_update, 'remove-update': cmd_remove_update,
             'settings': cmd_settings, 'play': cmd_play, 'status': cmd_status, 'mod': cmd_mod}
 
 if __name__ == '__main__':
     if len(sys.argv) < 2 or sys.argv[1] not in COMMANDS:
         print(__doc__ or '', end='')
         print('Команды: install BASE.pkg [UPDATE.pkg] | update UPDATE.pkg | remove-update | settings | play | status |\n'
-              '         mod [install|remove|status] | desktop [--remove-wine] [--no-desktop]')
+              '         mod [install|remove|status] | desktop [--remove-wine] [--no-desktop] |\n'
+              '         cache-switch | cache-adopt CACHE_DIR EMULATOR_FILE')
         sys.exit(0 if len(sys.argv) < 2 else 1)
     COMMANDS[sys.argv[1]](sys.argv[2:])
